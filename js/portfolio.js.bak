@@ -1,0 +1,1309 @@
+// Portfolio JavaScript
+let currentSection = 'projects'; // Track current section
+
+document.addEventListener("DOMContentLoaded", function() {
+    // Load initial content that's always visible
+    loadProfile();
+    loadTechnologiesForModal();
+    loadCurrentTechnologies();
+
+    // Set up navigation
+    setupNavigation();
+    
+    // Load default section (Projects)
+    loadSection('projects');
+
+    // Add project form submission
+    const projectForm = document.getElementById("add-project-form");
+    if (projectForm) {
+        projectForm.addEventListener("submit", function(e) {
+            e.preventDefault();
+            addProject();
+        });
+    }
+
+    // Edit project form submission
+    const editProjectForm = document.getElementById("edit-project-form");
+    if (editProjectForm) {
+        editProjectForm.addEventListener("submit", function(e) {
+            e.preventDefault();
+            updateProject();
+        });
+    }
+});
+
+// Modal Functions
+function openAddProjectModal() {
+    const modal = document.getElementById('addProjectModal');
+    modal.style.display = 'flex';
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden'; // Prevent scrolling
+}
+
+function closeAddProjectModal() {
+    const modal = document.getElementById('addProjectModal');
+    modal.style.display = 'none';
+    modal.classList.add('hidden');
+    document.body.style.overflow = 'auto'; // Re-enable scrolling
+    document.getElementById('add-project-form').reset();
+    document.getElementById('project-message').classList.add('hidden');
+}
+
+// Close modal when clicking outside
+document.addEventListener('click', function(e) {
+    const modal = document.getElementById('addProjectModal');
+    if (e.target === modal) {
+        closeAddProjectModal();
+    }
+});
+
+// Navigation and Section Loading Functions
+function setupNavigation() {
+    const navLinks = document.querySelectorAll('.nav-link');
+    
+    navLinks.forEach(link => {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+            const section = this.getAttribute('data-section');
+            
+            // Update active state
+            navLinks.forEach(l => l.classList.remove('border-primary'));
+            navLinks.forEach(l => l.classList.add('border-transparent'));
+            this.classList.remove('border-transparent');
+            this.classList.add('border-primary');
+            
+            // Load section
+            loadSection(section);
+        });
+    });
+}
+
+function loadSection(sectionName) {
+    currentSection = sectionName;
+    const contentContainer = document.getElementById('dynamic-content');
+    const template = document.getElementById(sectionName + '-template');
+    
+    if (!template) {
+        contentContainer.innerHTML = '<p class="text-gray-400">Section not found.</p>';
+        return;
+    }
+    
+    // Show loading indicator
+    contentContainer.innerHTML = '<div class="flex justify-center items-center py-20"><div class="loading-spinner"></div></div>';
+    
+    // Small delay to show loading animation
+    setTimeout(() => {
+        // Clone template content
+        const content = template.content.cloneNode(true);
+        contentContainer.innerHTML = '';
+        contentContainer.appendChild(content);
+        
+        // Load data for the section
+        switch(sectionName) {
+            case 'projects':
+                loadProjects();
+                break;
+            case 'education':
+                loadEducation();
+                break;
+            case 'experience':
+                loadExperience();
+                break;
+            case 'certifications':
+                loadCertifications();
+                break;
+            case 'skills':
+                loadSkills();
+                // Re-attach form listener for skills
+                const skillForm = document.getElementById("add-skill-form");
+                if (skillForm) {
+                    skillForm.addEventListener("submit", function(e) {
+                        e.preventDefault(); 
+                        addSkill();
+                    });
+                }
+                break;
+        }
+    }, 200);
+    
+    // Scroll to top of content
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// Profile Functions
+async function loadProfile() {
+    try {
+        const response = await fetch('API/profile_api.php');
+        const result = await response.json();
+        if (result.status === 'success' && result.data) {
+            displayProfile(result.data);
+        }
+    } catch (error) {
+        console.error("Error loading profile:", error);
+    }
+}
+
+function displayProfile(profile) {
+    const fullName = profile.firstName + (profile.middleName ? ' ' + profile.middleName + ' ' : ' ') + profile.lastName;
+    document.getElementById('profile-name').textContent = fullName;
+    document.getElementById('profile-title').textContent = profile.title || 'Software Engineer';
+    document.getElementById('profile-bio').textContent = profile.bio;
+    
+    if (profile.photo_url) {
+        document.getElementById('profile-photo').src = profile.photo_url;
+    }
+    
+    // Update CV download button if it exists
+    const cvBtn = document.getElementById('download-cv-btn');
+    if (cvBtn && profile.cv_file_url) {
+        cvBtn.href = profile.cv_file_url;
+    }
+    
+    // Build contact info for right sidebar with Tailwind classes
+    let contactHTML = '';
+    const contactInfo = document.getElementById('contact-info');
+    const linkClass = 'flex items-center gap-2 text-gray-400 hover:text-primary transition-colors text-sm no-underline';
+    const svgClass = 'w-5 h-5 shrink-0';
+    
+    // Location (static - from Zamboanga City)
+    contactHTML += '<a href="#" class="' + linkClass + '" aria-label="Location"><svg class="' + svgClass + '" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg><span>Zamboanga City, 7000, Philippines</span></a>';
+    
+    // Email
+    if (profile.email) {
+        contactHTML += '<a href="mailto:' + profile.email + '" class="' + linkClass + '" aria-label="Email"><svg class="' + svgClass + '" fill="currentColor" viewBox="0 0 20 20"><path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"></path><path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"></path></svg><span>' + profile.email + '</span></a>';
+    }
+    
+    // GitHub
+    if (profile.github) {
+        const githubUsername = profile.github.split('/').pop() || 'GitHub';
+        contactHTML += '<a href="' + profile.github + '" target="_blank" rel="noopener noreferrer" class="' + linkClass + '" aria-label="GitHub"><svg class="' + svgClass + '" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 0C4.477 0 0 4.484 0 10.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0110 4.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.942.359.31.678.921.678 1.856 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0020 10.017C20 4.484 15.522 0 10 0z" clip-rule="evenodd"></path></svg><span>' + githubUsername + '</span></a>';
+    }
+    
+    // LinkedIn
+    if (profile.linkedin) {
+        contactHTML += '<a href="' + profile.linkedin + '" target="_blank" rel="noopener noreferrer" class="' + linkClass + '" aria-label="LinkedIn"><svg class="' + svgClass + '" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.338 16.338H13.67V12.16c0-.995-.017-2.277-1.387-2.277-1.39 0-1.601 1.086-1.601 2.207v4.248H8.014v-8.59h2.559v1.174h.037c.356-.675 1.227-1.387 2.526-1.387 2.703 0 3.203 1.778 3.203 4.092v4.711zM5.005 6.575a1.548 1.548 0 11-.003-3.096 1.548 1.548 0 01.003 3.096zm-1.337 9.763H6.34v-8.59H3.667v8.59zM17.668 1H2.328C1.595 1 1 1.581 1 2.298v15.403C1 18.418 1.595 19 2.328 19h15.34c.734 0 1.332-.582 1.332-1.299V2.298C19 1.581 18.402 1 17.668 1z" clip-rule="evenodd"></path></svg><span>linkedin/in/account.com</span></a>';
+    }
+    
+    // Phone
+    if (profile.phone) {
+        contactHTML += '<a href="tel:' + profile.phone + '" class="' + linkClass + '" aria-label="Phone"><svg class="' + svgClass + '" fill="currentColor" viewBox="0 0 20 20"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z"></path></svg><span>' + profile.phone + '</span></a>';
+    }
+    
+    contactInfo.innerHTML = contactHTML;
+}
+
+// Skills Functions
+async function loadSkills() {
+    try {
+        const response = await fetch('API/skills_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const tableBody = document.getElementById('skills-table-body');
+            tableBody.innerHTML = '';
+            if (result.data.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="3" class="py-4 px-4 text-center text-gray-400">No skills added yet.</td></tr>';
+            } else {
+                result.data.forEach(function(skill) {
+                    const row = '<tr class="border-b border-gray-700 hover:bg-gray-800"><td class="py-3 px-4">' + skill.skill_name + '</td><td class="py-3 px-4">' + skill.proficiency_level + '</td><td class="py-3 px-4"><button onclick="deleteSkill(' + skill.id + ')" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-md transition text-sm">Delete</button></td></tr>';
+                    tableBody.innerHTML += row;
+                });
+            }
+        }
+    } catch (error) {
+        console.error("Error loading skills:", error);
+    }
+}
+
+async function addSkill() {
+    const skillName = document.getElementById('skill-name').value;
+    const proficiency = document.getElementById('proficiency-level').value;
+    try {
+        const response = await fetch('API/skills_api.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skill_name: skillName, proficiency_level: proficiency })
+        });
+        const result = await response.json();
+        alert(result.message);
+        if (result.status === 'success') {
+            document.getElementById('add-skill-form').reset();
+            loadSkills();
+        }
+    } catch (error) {
+        console.error("Error adding skill:", error);
+        alert("An error occurred while adding the skill.");
+    }
+}
+
+async function deleteSkill(id) {
+    if (confirm('Are you sure you want to delete this skill?')) {
+        try {
+            const response = await fetch('API/skills_api.php?id=' + id, { method: 'DELETE' });
+            const result = await response.json();
+            alert(result.message);
+            if (result.status === 'success') {
+                loadSkills();
+            }
+        } catch (error) {
+            console.error("Error deleting skill:", error);
+            alert("An error occurred while deleting the skill.");
+        }
+    }
+}
+
+// Projects Functions
+async function loadProjects() {
+    try {
+        const response = await fetch('API/projects_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const projectsGrid = document.getElementById('projects-grid');
+            projectsGrid.innerHTML = '';
+            if (result.data.length === 0) {
+                projectsGrid.innerHTML = '<p style="color: #9CA3AF;">No projects yet.</p>';
+            } else {
+                result.data.forEach(function(project) {
+                    // Create project card with Tailwind classes
+                    const card = document.createElement('article');
+                    card.className = 'bg-section-bg rounded-xl overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(30,0,115,0.4)] relative';
+                    
+                    // Project image
+                    const img = document.createElement('img');
+                    img.src = project.project_image || 'assets/project-placeholder.jpg';
+                    img.alt = project.project_title;
+                    img.className = 'w-full h-60 object-cover';
+                    
+                    // Project content container
+                    const content = document.createElement('div');
+                    content.className = 'p-6';
+                    
+                    // Title and action buttons container
+                    const titleRow = document.createElement('div');
+                    titleRow.className = 'flex justify-between items-start mb-3';
+                    
+                    // Project title
+                    const title = document.createElement('h3');
+                    title.className = 'text-lg font-semibold flex-1';
+                    title.textContent = project.project_title;
+                    
+                    // Action buttons
+                    const actions = document.createElement('div');
+                    actions.className = 'flex gap-2 ml-4';
+                    
+                    const editBtn = document.createElement('button');
+                    editBtn.onclick = function() { openEditProjectModal(project.id); };
+                    editBtn.className = 'text-blue-400 hover:text-blue-300 transition-colors p-1';
+                    editBtn.setAttribute('aria-label', 'Edit project');
+                    editBtn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>';
+                    
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.onclick = function() { deleteProject(project.id); };
+                    deleteBtn.className = 'text-red-400 hover:text-red-300 transition-colors p-1';
+                    deleteBtn.setAttribute('aria-label', 'Delete project');
+                    deleteBtn.innerHTML = '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>';
+                    
+                    actions.appendChild(editBtn);
+                    actions.appendChild(deleteBtn);
+                    
+                    titleRow.appendChild(title);
+                    titleRow.appendChild(actions);
+                    
+                    // Project description
+                    const description = document.createElement('p');
+                    description.className = 'text-gray-300 text-sm leading-relaxed mb-4';
+                    description.textContent = project.project_description;
+                    
+                    // Technology badges from database
+                    const techBadges = document.createElement('div');
+                    techBadges.className = 'flex flex-wrap gap-2 mb-4';
+                    if (project.technologies && project.technologies.length > 0) {
+                        project.technologies.forEach(function(tech) {
+                            const badge = document.createElement('span');
+                            badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 bg-primary/40 rounded-md text-xs font-medium';
+                            
+                            // Add icon if available
+                            if (tech.icon_path) {
+                                const icon = document.createElement('img');
+                                icon.src = tech.icon_path;
+                                icon.alt = tech.tech_name;
+                                icon.className = 'w-4 h-4 object-contain';
+                                badge.appendChild(icon);
+                            }
+                            
+                            const text = document.createElement('span');
+                            text.textContent = tech.tech_name;
+                            badge.appendChild(text);
+                            
+                            techBadges.appendChild(badge);
+                        });
+                    } else {
+                        const noTech = document.createElement('span');
+                        noTech.className = 'text-gray-500 text-xs';
+                        noTech.textContent = 'No technologies specified';
+                        techBadges.appendChild(noTech);
+                    }
+                    
+                    // GitHub link
+                    const link = document.createElement('a');
+                    link.href = project.project_link;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.className = 'inline-flex items-center gap-2 text-white hover:text-primary transition-colors';
+                    link.setAttribute('aria-label', 'View project on GitHub');
+                    link.innerHTML = '<svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 0C4.477 0 0 4.484 0 10.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0110 4.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.942.359.31.678.921.678 1.856 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0020 10.017C20 4.484 15.522 0 10 0z" clip-rule="evenodd"></path></svg>';
+                    
+                    // Assemble the card
+                    content.appendChild(titleRow);
+                    content.appendChild(description);
+                    content.appendChild(techBadges);
+                    content.appendChild(link);
+                    
+                    card.appendChild(img);
+                    card.appendChild(content);
+                    
+                    projectsGrid.appendChild(card);
+                });
+            }
+        }
+    } catch (error) {
+        console.error("Error loading projects:", error);
+    }
+}
+
+// Load technologies for Current Technologies section
+async function loadCurrentTechnologies() {
+    try {
+        const response = await fetch('API/technologies_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const container = document.getElementById('technologies-list');
+            container.innerHTML = '';
+            
+            if (result.data.length === 0) {
+                container.innerHTML = '<p class="text-gray-400 text-sm">No technologies available</p>';
+            } else {
+                result.data.forEach(function(tech) {
+                    const badge = document.createElement('span');
+                    badge.className = 'inline-flex items-center gap-2 px-4 py-2 bg-primary/40 hover:bg-primary/60 rounded-lg text-sm font-medium transition-all hover:-translate-y-1 cursor-default';
+                    
+                    // Add icon if available
+                    if (tech.icon_path) {
+                        const icon = document.createElement('img');
+                        icon.src = tech.icon_path;
+                        icon.alt = tech.tech_name;
+                        icon.className = 'w-5 h-5 object-contain';
+                        badge.appendChild(icon);
+                    }
+                    
+                    const text = document.createElement('span');
+                    text.textContent = tech.tech_name;
+                    badge.appendChild(text);
+                    
+                    container.appendChild(badge);
+                });
+            }
+        }
+    } catch (error) {
+        console.error('Error loading technologies:', error);
+        document.getElementById('technologies-list').innerHTML = '<p class="text-red-400 text-sm">Failed to load technologies</p>';
+    }
+}
+
+// Load technologies for modal
+async function loadTechnologiesForModal() {
+    try {
+        const response = await fetch('API/technologies_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            // Load for Add modal
+            const addContainer = document.getElementById('technologies-checkboxes');
+            addContainer.innerHTML = '';
+            
+            // Load for Edit modal
+            const editContainer = document.getElementById('edit-technologies-checkboxes');
+            editContainer.innerHTML = '';
+            
+            if (result.data.length === 0) {
+                addContainer.innerHTML = '<p class="text-gray-500 text-sm col-span-full text-center">No technologies available</p>';
+                editContainer.innerHTML = '<p class="text-gray-500 text-sm col-span-full text-center">No technologies available</p>';
+            } else {
+                result.data.forEach(function(tech) {
+                    // Create for Add modal
+                    const addLabel = document.createElement('label');
+                    addLabel.className = 'flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition-colors';
+                    
+                    const addCheckbox = document.createElement('input');
+                    addCheckbox.type = 'checkbox';
+                    addCheckbox.name = 'technologies[]';
+                    addCheckbox.value = tech.id;
+                    addCheckbox.className = 'w-4 h-4 rounded border-gray-600 text-primary focus:ring-primary focus:ring-offset-0 bg-gray-800';
+                    
+                    // Add icon if available
+                    if (tech.icon_path) {
+                        const addIcon = document.createElement('img');
+                        addIcon.src = tech.icon_path;
+                        addIcon.alt = tech.tech_name;
+                        addIcon.className = 'w-5 h-5 object-contain';
+                        addLabel.appendChild(addCheckbox);
+                        addLabel.appendChild(addIcon);
+                    } else {
+                        addLabel.appendChild(addCheckbox);
+                    }
+                    
+                    const addSpan = document.createElement('span');
+                    addSpan.textContent = tech.tech_name;
+                    addLabel.appendChild(addSpan);
+                    addContainer.appendChild(addLabel);
+                    
+                    // Create for Edit modal
+                    const editLabel = document.createElement('label');
+                    editLabel.className = 'flex items-center gap-2 text-sm text-gray-300 cursor-pointer hover:text-white transition-colors';
+                    
+                    const editCheckbox = document.createElement('input');
+                    editCheckbox.type = 'checkbox';
+                    editCheckbox.name = 'edit_technologies[]';
+                    editCheckbox.value = tech.id;
+                    editCheckbox.className = 'w-4 h-4 rounded border-gray-600 text-primary focus:ring-primary focus:ring-offset-0 bg-gray-800';
+                    
+                    // Add icon if available
+                    if (tech.icon_path) {
+                        const editIcon = document.createElement('img');
+                        editIcon.src = tech.icon_path;
+                        editIcon.alt = tech.tech_name;
+                        editIcon.className = 'w-5 h-5 object-contain';
+                        editLabel.appendChild(editCheckbox);
+                        editLabel.appendChild(editIcon);
+                    } else {
+                        editLabel.appendChild(editCheckbox);
+                    }
+                    
+                    const editSpan = document.createElement('span');
+                    editSpan.textContent = tech.tech_name;
+                    editLabel.appendChild(editSpan);
+                    editContainer.appendChild(editLabel);
+                });
+            }
+        }
+    } catch (error) {
+        console.error('Error loading technologies:', error);
+    }
+}
+
+// Add new project
+async function addProject() {
+    const messageDiv = document.getElementById('project-message');
+    
+    // Get selected technologies
+    const selectedTechs = [];
+    const techCheckboxes = document.querySelectorAll('input[name="technologies[]"]:checked');
+    techCheckboxes.forEach(function(checkbox) {
+        selectedTechs.push(parseInt(checkbox.value));
+    });
+    
+    // Validate that at least one technology is selected
+    if (selectedTechs.length === 0) {
+        messageDiv.classList.remove('hidden');
+        messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+        messageDiv.textContent = '✗ Please select at least one technology';
+        return;
+    }
+    
+    const formData = {
+        project_title: document.getElementById('project_title').value,
+        project_description: document.getElementById('project_description').value,
+        project_link: document.getElementById('project_link').value,
+        project_image: document.getElementById('project_image').value || 'assets/project-placeholder.jpg',
+        technology_ids: selectedTechs
+    };
+    
+    try {
+        const response = await fetch('API/projects_api.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        });
+
+        const result = await response.json();
+        messageDiv.classList.remove('hidden');
+        
+        if (result.status === 'success') {
+            messageDiv.className = 'p-4 bg-green-900/50 border border-green-700 rounded-lg text-green-300';
+            messageDiv.textContent = '✓ Project added successfully!';
+            document.getElementById('add-project-form').reset();
+            loadProjects(); // Reload projects
+            
+            // Close modal after 2 seconds
+            setTimeout(() => {
+                closeAddProjectModal();
+            }, 2000);
+        } else {
+            messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+            messageDiv.textContent = '✗ Error: ' + (result.message || 'Failed to add project');
+        }
+    } catch (error) {
+        console.error('Error adding project:', error);
+        messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+        messageDiv.textContent = '✗ Network error. Please check the console for details.';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+// Open edit project modal
+async function openEditProjectModal(projectId) {
+    try {
+        const response = await fetch('API/projects_api.php?id=' + projectId);
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            const project = result.data;
+            
+            // Set form values
+            document.getElementById('edit_project_id').value = project.id;
+            document.getElementById('edit_project_title').value = project.project_title;
+            document.getElementById('edit_project_description').value = project.project_description;
+            document.getElementById('edit_project_link').value = project.project_link;
+            document.getElementById('edit_project_image').value = project.project_image;
+            
+            // Check the technologies
+            const techCheckboxes = document.querySelectorAll('input[name="edit_technologies[]"]');
+            techCheckboxes.forEach(function(checkbox) {
+                const techId = parseInt(checkbox.value);
+                checkbox.checked = project.technologies.some(function(tech) {
+                    return tech.id == techId;
+                });
+            });
+            
+            // Show modal
+            const modal = document.getElementById('editProjectModal');
+            modal.style.display = 'flex';
+            modal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+    } catch (error) {
+        console.error('Error loading project:', error);
+        alert('Failed to load project details');
+    }
+}
+
+// Close edit project modal
+function closeEditProjectModal() {
+    const modal = document.getElementById('editProjectModal');
+    modal.style.display = 'none';
+    modal.classList.add('hidden');
+    document.body.style.overflow = 'auto';
+    document.getElementById('edit-project-form').reset();
+    document.getElementById('edit-project-message').classList.add('hidden');
+}
+
+// Update project
+async function updateProject() {
+    const messageDiv = document.getElementById('edit-project-message');
+    
+    // Get selected technologies
+    const selectedTechs = [];
+    const techCheckboxes = document.querySelectorAll('input[name="edit_technologies[]"]:checked');
+    techCheckboxes.forEach(function(checkbox) {
+        selectedTechs.push(parseInt(checkbox.value));
+    });
+    
+    // Validate that at least one technology is selected
+    if (selectedTechs.length === 0) {
+        messageDiv.classList.remove('hidden');
+        messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+        messageDiv.textContent = '✗ Please select at least one technology';
+        return;
+    }
+    
+    const formData = {
+        id: document.getElementById('edit_project_id').value,
+        project_title: document.getElementById('edit_project_title').value,
+        project_description: document.getElementById('edit_project_description').value,
+        project_link: document.getElementById('edit_project_link').value,
+        project_image: document.getElementById('edit_project_image').value || 'assets/project-placeholder.jpg',
+        technology_ids: selectedTechs
+    };
+    
+    try {
+        const response = await fetch('API/projects_api.php', {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        });
+
+        const result = await response.json();
+        messageDiv.classList.remove('hidden');
+        
+        if (result.status === 'success') {
+            messageDiv.className = 'p-4 bg-green-900/50 border border-green-700 rounded-lg text-green-300';
+            messageDiv.textContent = '✓ Project updated successfully!';
+            loadProjects(); // Reload projects
+            
+            // Close modal after 2 seconds
+            setTimeout(() => {
+                closeEditProjectModal();
+            }, 2000);
+        } else {
+            messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+            messageDiv.textContent = '✗ Error: ' + (result.message || 'Failed to update project');
+        }
+    } catch (error) {
+        console.error('Error updating project:', error);
+        messageDiv.className = 'p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-300';
+        messageDiv.textContent = '✗ Network error. Please check the console for details.';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+// Delete project
+async function deleteProject(projectId) {
+    if (!confirm('Are you sure you want to delete this project? This action cannot be undone.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('API/projects_api.php?id=' + projectId, {
+            method: 'DELETE'
+        });
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            alert('✓ Project deleted successfully!');
+            loadProjects(); // Reload projects
+        } else {
+            alert('✗ Error: ' + (result.message || 'Failed to delete project'));
+        }
+    } catch (error) {
+        console.error('Error deleting project:', error);
+        alert('✗ Network error. Please try again.');
+    }
+}
+
+// Education Functions
+async function loadEducation() {
+    try {
+        const response = await fetch('API/education_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const educationList = document.getElementById('education-list');
+            educationList.innerHTML = '';
+            if (result.data.length === 0) {
+                educationList.innerHTML = '<p class="text-gray-400">No education records yet.</p>';
+            } else {
+                // Reverse the array to show most recent first
+                const reversedData = result.data.reverse();
+                reversedData.forEach(function(edu, index) {
+                    const dateRange = (edu.start_date || '') + (edu.start_date && edu.end_date ? ' - ' : '') + (edu.end_date || '');
+                    
+                    const eduCard = document.createElement('div');
+                    eduCard.className = 'pb-6 group relative' + (index < reversedData.length - 1 ? ' border-b border-gray-800' : '');
+                    
+                    // Top row: degree and date + action buttons
+                    const topRow = document.createElement('div');
+                    topRow.className = 'flex justify-between items-start mb-2';
+                    
+                    // Left side: degree
+                    const degreeTitle = document.createElement('h3');
+                    degreeTitle.className = 'text-base font-normal text-white uppercase tracking-wide';
+                    degreeTitle.textContent = edu.degree;
+                    
+                    // Right side: date + actions
+                    const rightContainer = document.createElement('div');
+                    rightContainer.className = 'flex items-center gap-3';
+                    
+                    // Date with calendar icon
+                    const dateContainer = document.createElement('div');
+                    dateContainer.className = 'flex items-center gap-2 text-gray-400 text-sm';
+                    dateContainer.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg><span>' + dateRange + '</span>';
+                    
+                    // Action buttons (edit and delete)
+                    const actionButtons = document.createElement('div');
+                    actionButtons.className = 'flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity';
+                    
+                    const editBtn = document.createElement('button');
+                    editBtn.className = 'text-blue-400 hover:text-blue-300 transition-colors';
+                    editBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>';
+                    editBtn.onclick = () => openEditEducationModal(edu);
+                    
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'text-red-400 hover:text-red-300 transition-colors';
+                    deleteBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>';
+                    deleteBtn.onclick = () => deleteEducation(edu.id);
+                    
+                    actionButtons.appendChild(editBtn);
+                    actionButtons.appendChild(deleteBtn);
+                    
+                    rightContainer.appendChild(dateContainer);
+                    rightContainer.appendChild(actionButtons);
+                    
+                    topRow.appendChild(degreeTitle);
+                    topRow.appendChild(rightContainer);
+                    
+                    // Institution with location icon
+                    const institutionRow = document.createElement('div');
+                    institutionRow.className = 'flex items-center gap-2 text-gray-400 text-sm';
+                    institutionRow.innerHTML = '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clip-rule="evenodd"></path></svg><span>' + edu.institution + '</span>';
+                    
+                    eduCard.appendChild(topRow);
+                    eduCard.appendChild(institutionRow);
+                    
+                    educationList.appendChild(eduCard);
+                });
+            }
+        }
+    } catch (error) {
+        console.error("Error loading education:", error);
+    }
+}
+
+// Experience Functions
+async function loadExperience() {
+    try {
+        const response = await fetch('API/experience_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const experienceList = document.getElementById('experience-list');
+            experienceList.innerHTML = '';
+            if (result.data.length === 0) {
+                experienceList.innerHTML = '<p class="text-gray-400">No experience records yet.</p>';
+            } else {
+                // Create timeline container
+                const timeline = document.createElement('div');
+                timeline.className = 'relative';
+                
+                // Reverse the array to show most recent first
+                const reversedData = result.data.reverse();
+                reversedData.forEach(function(exp, index) {
+                    const dateRange = (exp.start_date || '') + (exp.start_date && exp.end_date ? ' - ' : '') + (exp.end_date || '');
+                    
+                    // Experience item
+                    const expItem = document.createElement('div');
+                    expItem.className = 'relative pl-12 pb-12 group';
+                    
+                    // Timeline dot/icon
+                    const timelineDot = document.createElement('div');
+                    timelineDot.className = 'absolute left-0 top-0 w-8 h-8 bg-primary rounded-md flex items-center justify-center';
+                    timelineDot.innerHTML = '<svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M6 6V5a3 3 0 013-3h2a3 3 0 013 3v1h2a2 2 0 012 2v3.57A22.952 22.952 0 0110 13a22.95 22.95 0 01-8-1.43V8a2 2 0 012-2h2zm2-1a1 1 0 011-1h2a1 1 0 011 1v1H8V5zm1 5a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1z" clip-rule="evenodd"></path><path d="M2 13.692V16a2 2 0 002 2h12a2 2 0 002-2v-2.308A24.974 24.974 0 0110 15c-2.796 0-5.487-.46-8-1.308z"></path></svg>';
+                    
+                    // Timeline line (for all items except the last)
+                    if (index < reversedData.length - 1) {
+                        const timelineLine = document.createElement('div');
+                        timelineLine.className = 'absolute left-4 top-8 bottom-0 w-px bg-primary/30';
+                        expItem.appendChild(timelineLine);
+                    }
+                    
+                    // Content container
+                    const content = document.createElement('div');
+                    content.className = 'flex justify-between items-start gap-4';
+                    
+                    // Left side: title, date, description
+                    const leftContent = document.createElement('div');
+                    leftContent.className = 'flex-1';
+                    
+                    const title = document.createElement('h3');
+                    title.className = 'text-base font-medium text-white';
+                    title.textContent = exp.position;
+                    
+                    const date = document.createElement('p');
+                    date.className = 'text-xs text-gray-500 uppercase tracking-wide mt-1';
+                    date.textContent = dateRange;
+                    
+                    leftContent.appendChild(title);
+                    leftContent.appendChild(date);
+                    
+                    // Description
+                    if (exp.description) {
+                        const description = document.createElement('p');
+                        description.className = 'text-sm text-gray-400 leading-relaxed mt-2';
+                        description.textContent = exp.description;
+                        leftContent.appendChild(description);
+                    }
+                    
+                    // Right side: action buttons
+                    const actionButtons = document.createElement('div');
+                    actionButtons.className = 'flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity';
+                    
+                    const editBtn = document.createElement('button');
+                    editBtn.className = 'text-blue-400 hover:text-blue-300 transition-colors';
+                    editBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>';
+                    editBtn.onclick = () => openEditExperienceModal(exp);
+                    
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.className = 'text-red-400 hover:text-red-300 transition-colors';
+                    deleteBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>';
+                    deleteBtn.onclick = () => deleteExperience(exp.id);
+                    
+                    actionButtons.appendChild(editBtn);
+                    actionButtons.appendChild(deleteBtn);
+                    
+                    content.appendChild(leftContent);
+                    content.appendChild(actionButtons);
+                    
+                    expItem.appendChild(timelineDot);
+                    expItem.appendChild(content);
+                    timeline.appendChild(expItem);
+                });
+                
+                experienceList.appendChild(timeline);
+            }
+            
+            // Add static "no more data" message with dinosaur (always shown)
+            const endMessage = document.createElement('div');
+            endMessage.className = 'relative pl-12 flex items-start gap-4 mt-8';
+            
+            const endDot = document.createElement('div');
+            endDot.className = 'absolute left-0 top-0 w-8 h-8 bg-primary rounded-md flex items-center justify-center';
+            endDot.innerHTML = '<svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M6 6V5a3 3 0 013-3h2a3 3 0 013 3v1h2a2 2 0 012 2v3.57A22.952 22.952 0 0110 13a22.95 22.95 0 01-8-1.43V8a2 2 0 012-2h2zm2-1a1 1 0 011-1h2a1 1 0 011 1v1H8V5zm1 5a1 1 0 011-1h.01a1 1 0 110 2H10a1 1 0 01-1-1z" clip-rule="evenodd"></path><path d="M2 13.692V16a2 2 0 002 2h12a2 2 0 002-2v-2.308A24.974 24.974 0 0110 15c-2.796 0-5.487-.46-8-1.308z"></path></svg>';
+            
+            const dinosaurContainer = document.createElement('div');
+            dinosaurContainer.className = 'flex items-center gap-3';
+            
+            const dinosaurImg = document.createElement('img');
+            dinosaurImg.src = 'assets/dinosaur2-icoon.png';
+            dinosaurImg.alt = 'Dinosaur';
+            dinosaurImg.className = 'w-12 h-12 object-contain';
+            
+            const messageText = document.createElement('div');
+            messageText.innerHTML = '<p class="text-white font-medium text-sm">Looks like you dug too deep!</p><p class="text-gray-500 text-xs">You\'ve seen all of the available data.</p><p class="text-gray-500 text-xs">help me fix this issue.</p>';
+            
+            dinosaurContainer.appendChild(dinosaurImg);
+            dinosaurContainer.appendChild(messageText);
+            
+            endMessage.appendChild(endDot);
+            endMessage.appendChild(dinosaurContainer);
+            
+            experienceList.appendChild(endMessage);
+        }
+    } catch (error) {
+        console.error("Error loading experience:", error);
+    }
+}
+
+// Certifications Functions
+async function loadCertifications() {
+    try {
+        const response = await fetch('API/certifications_api.php');
+        const result = await response.json();
+        if (result.status === 'success') {
+            const certificationsList = document.getElementById('certifications-list');
+            certificationsList.innerHTML = '';
+            if (result.data.length === 0) {
+                certificationsList.innerHTML = '<p class="text-gray-400">No certifications yet.</p>';
+            } else {
+                result.data.forEach(function(cert) {
+                    const item = `
+                        <div class="bg-section-bg rounded-lg p-6 relative group">
+                            <div class="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button onclick='openEditCertificationModal(${JSON.stringify(cert)})' 
+                                        class="p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                                        title="Edit">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                                    </svg>
+                                </button>
+                                <button onclick="deleteCertification(${cert.id})" 
+                                        class="p-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                                        title="Delete">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="pr-20">
+                                <h3 class="text-xl font-semibold mb-2">${cert.title}</h3>
+                                <p class="text-gray-400 text-sm mb-3">${cert.issue_date || ''}</p>
+                                <p class="text-gray-300">${cert.issuer}</p>
+                                ${cert.credential_url ? `<a href="${cert.credential_url}" target="_blank" class="text-primary hover:text-primary/80 text-sm mt-2 inline-block">View Credential →</a>` : ''}
+                            </div>
+                        </div>
+                    `;
+                    certificationsList.innerHTML += item;
+                });
+            }
+        }
+    } catch (error) {
+        console.error("Error loading certifications:", error);
+    }
+}
+
+// Certification Modal Functions
+function openAddCertificationModal() {
+    document.getElementById('addCertificationModal').style.display = 'flex';
+    document.getElementById('addCertificationForm').reset();
+    document.getElementById('certification-message').classList.add('hidden');
+}
+
+function closeAddCertificationModal() {
+    document.getElementById('addCertificationModal').style.display = 'none';
+}
+
+function openEditCertificationModal(cert) {
+    document.getElementById('editCertificationModal').style.display = 'flex';
+    document.getElementById('edit_cert_id').value = cert.id;
+    document.getElementById('edit_cert_title').value = cert.title;
+    document.getElementById('edit_cert_issuer').value = cert.issuer;
+    document.getElementById('edit_cert_issue_date').value = cert.issue_date || '';
+    document.getElementById('edit_cert_credential_url').value = cert.credential_url || '';
+    document.getElementById('edit-certification-message').classList.add('hidden');
+}
+
+function closeEditCertificationModal() {
+    document.getElementById('editCertificationModal').style.display = 'none';
+}
+
+async function addCertification(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('certification-message');
+    
+    try {
+        const response = await fetch('API/certifications_api.php', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Certificate added successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            setTimeout(() => {
+                closeAddCertificationModal();
+                loadCertifications();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to add certificate';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error adding certificate:', error);
+        messageDiv.textContent = 'An error occurred while adding the certificate';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function updateCertification(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('edit-certification-message');
+    const id = document.getElementById('edit_cert_id').value;
+    
+    try {
+        const response = await fetch('API/certifications_api.php?id=' + id, {
+            method: 'PUT',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Certificate updated successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            setTimeout(() => {
+                closeEditCertificationModal();
+                loadCertifications();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to update certificate';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error updating certificate:', error);
+        messageDiv.textContent = 'An error occurred while updating the certificate';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function deleteCertification(id) {
+    if (!confirm('Are you sure you want to delete this certificate?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('API/certifications_api.php?id=' + id, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            loadCertifications();
+        } else {
+            alert('Failed to delete certificate: ' + (result.message || 'Unknown error'));
+        }
+    } catch (error) {
+        console.error('Error deleting certificate:', error);
+        alert('An error occurred while deleting the certificate');
+    }
+}
+
+// Education Modal Functions
+function openAddEducationModal() {
+    document.getElementById('addEducationModal').style.display = 'flex';
+    document.getElementById('addEducationForm').reset();
+    document.getElementById('education-message').classList.add('hidden');
+}
+
+function closeAddEducationModal() {
+    document.getElementById('addEducationModal').style.display = 'none';
+}
+
+function openEditEducationModal(edu) {
+    document.getElementById('editEducationModal').style.display = 'flex';
+    document.getElementById('edit_edu_id').value = edu.id;
+    document.getElementById('edit_edu_degree').value = edu.degree;
+    document.getElementById('edit_edu_institution').value = edu.institution;
+    document.getElementById('edit_edu_start_date').value = edu.start_date;
+    document.getElementById('edit_edu_end_date').value = edu.end_date || '';
+    document.getElementById('edit-education-message').classList.add('hidden');
+}
+
+function closeEditEducationModal() {
+    document.getElementById('editEducationModal').style.display = 'none';
+}
+
+async function addEducation(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('education-message');
+    
+    try {
+        const response = await fetch('API/education_api.php', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Education added successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            form.reset();
+            setTimeout(() => {
+                closeAddEducationModal();
+                loadEducation();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to add education';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error adding education:', error);
+        messageDiv.textContent = '✗ Network error. Please try again.';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function updateEducation(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('edit-education-message');
+    const id = document.getElementById('edit_edu_id').value;
+    
+    try {
+        const response = await fetch('API/education_api.php?id=' + id, {
+            method: 'PUT',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Education updated successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            setTimeout(() => {
+                closeEditEducationModal();
+                loadEducation();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to update education';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error updating education:', error);
+        messageDiv.textContent = '✗ Network error. Please try again.';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function deleteEducation(id) {
+    if (!confirm('Are you sure you want to delete this education entry?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('API/education_api.php?id=' + id, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            loadEducation();
+        } else {
+            alert('Failed to delete education: ' + (result.message || 'Unknown error'));
+        }
+    } catch (error) {
+        console.error('Error deleting education:', error);
+        alert('Network error. Please try again.');
+    }
+}
+
+// Experience Modal Functions
+function openAddExperienceModal() {
+    document.getElementById('addExperienceModal').style.display = 'flex';
+    document.getElementById('addExperienceForm').reset();
+    document.getElementById('experience-message').classList.add('hidden');
+}
+
+function closeAddExperienceModal() {
+    document.getElementById('addExperienceModal').style.display = 'none';
+}
+
+function openEditExperienceModal(exp) {
+    document.getElementById('editExperienceModal').style.display = 'flex';
+    document.getElementById('edit_exp_id').value = exp.id;
+    document.getElementById('edit_exp_position').value = exp.position;
+    document.getElementById('edit_exp_company').value = exp.company || '';
+    document.getElementById('edit_exp_description').value = exp.description || '';
+    document.getElementById('edit_exp_start_date').value = exp.start_date;
+    document.getElementById('edit_exp_end_date').value = exp.end_date || '';
+    document.getElementById('edit-experience-message').classList.add('hidden');
+}
+
+function closeEditExperienceModal() {
+    document.getElementById('editExperienceModal').style.display = 'none';
+}
+
+async function addExperience(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('experience-message');
+    
+    try {
+        const response = await fetch('API/experience_api.php', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Experience added successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            form.reset();
+            setTimeout(() => {
+                closeAddExperienceModal();
+                loadExperience();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to add experience';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error adding experience:', error);
+        messageDiv.textContent = '✗ Network error. Please try again.';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function updateExperience(event) {
+    event.preventDefault();
+    const form = event.target;
+    const formData = new FormData(form);
+    const messageDiv = document.getElementById('edit-experience-message');
+    const id = document.getElementById('edit_exp_id').value;
+    
+    // Format dates before submission
+    const startDate = formatDateForSubmit(
+        document.getElementById('edit_exp_start_date').value,
+        null
+    );
+    const endDate = formatDateForSubmit(
+        document.getElementById('edit_exp_end_date').value,
+        document.getElementById('edit_exp_end_date_present')
+    );
+    
+    formData.set('start_date', startDate);
+    formData.set('end_date', endDate);
+    
+    try {
+        const response = await fetch('API/experience_api.php?id=' + id, {
+            method: 'PUT',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            messageDiv.textContent = 'Experience updated successfully!';
+            messageDiv.className = 'p-3 bg-green-600/20 border border-green-600 text-green-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+            
+            setTimeout(() => {
+                closeEditExperienceModal();
+                loadExperience();
+            }, 1000);
+        } else {
+            messageDiv.textContent = result.message || 'Failed to update experience';
+            messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+            messageDiv.classList.remove('hidden');
+        }
+    } catch (error) {
+        console.error('Error updating experience:', error);
+        messageDiv.textContent = '✗ Network error. Please try again.';
+        messageDiv.className = 'p-3 bg-red-600/20 border border-red-600 text-red-400 rounded-lg text-sm';
+        messageDiv.classList.remove('hidden');
+    }
+}
+
+async function deleteExperience(id) {
+    if (!confirm('Are you sure you want to delete this experience entry?')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('API/experience_api.php?id=' + id, {
+            method: 'DELETE'
+        });
+        
+        const result = await response.json();
+        
+        if (result.status === 'success') {
+            loadExperience();
+        } else {
+            alert('Failed to delete experience: ' + (result.message || 'Unknown error'));
+        }
+    } catch (error) {
+        console.error('Error deleting experience:', error);
+        alert('Network error. Please try again.');
+    }
+}

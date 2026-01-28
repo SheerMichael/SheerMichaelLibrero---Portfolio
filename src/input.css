@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #1E0073;
+  --color-divider: #0D0056;
+  --color-nav-bg: #090043;
+  --color-section-bg: #050022;
+}
